@@ -1,0 +1,26 @@
+# zamok.cmoka
+
+Runtime secret broker for Palac Cmoka. Previous
+name: `vault.cmoka` (working name Dragon Vault).
+
+Zamok keeps minimum-rights runtime credentials
+and runs allowlisted operations for smart-home
+services. Callers get results, never raw secrets.
+It is not the owner password manager.
+
+## Status
+
+Design only. No code, no real secrets.
+
+## Layout
+
+- `docs/architecture.md` - architecture contract,
+  threat model, recovery, phased prototype.
+- `docs/git-workflow.md` - branch, identity, push.
+- `SECURITY.md` - secret handling rules.
+- `AGENTS.md` - agent contract.
+
+## Related
+
+- `palac.cmoka` - house server, apps, docs.
+- `varta.cmoka` - service host software.

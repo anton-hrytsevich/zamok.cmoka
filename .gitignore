@@ -1,0 +1,16 @@
+*.tmp
+.tmp/
+tmp/
+.env
+.env.*
+*.kdbx
+*.key
+*.pem
+*.p12
+*.pfx
+*.sock
+*.db
+*.db-journal
+*.pkl
+/secrets/
+/state/
