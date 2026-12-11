@@ -1,0 +1,15 @@
+# Gitleaks allowlist for zamok.cmoka
+# The SofttestProvider uses a hardcoded AES-256 key for
+# testing only; it refuses Production()=true.
+# Real TPM/PKCS#11 providers never use this key.
+
+title = "zamok.cmoka gitleaks config"
+
+[allowlist]
+  description = "Softtest provider synthetic key"
+  regexes = [
+    '''ABCDEFGHIJKLMNOPQRSTUVWXYZ123456''',
+  ]
+  paths = [
+    '''internal/provider/provider\.go''',
+  ]

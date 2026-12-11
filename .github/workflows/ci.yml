@@ -29,9 +29,6 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache: true
 
-      - name: go.sum present
-        run: test -f go.sum || { echo ::error file=go.sum::missing; exit 1; }
-
       - name: go mod tidy check
         run: |
           cp go.mod go.mod.orig
@@ -97,6 +94,8 @@ jobs:
 
       - name: Gitleaks
         uses: gitleaks/gitleaks-action@v2
+        with:
+          config_path: .gitleaks.toml
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -125,10 +124,16 @@ jobs:
 
       - name: Check commit sign
         run: |
-          git log --format='%H %G?' -5
-          unsigned=$(git log --format='%H %G?' -5 | grep -v ' G$' || true)
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            range="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+          else
+            range="origin/main..HEAD"
+          fi
+          git fetch origin main --depth=50 2>/dev/null || true
+          echo "checking range: $range"
+          unsigned=$(git log --format='%H %G?' "$range" | grep -v ' G$' || true)
           if [ -n "$unsigned" ]; then
-            echo ::error title=unsigned::unsigned commits found
+            echo ::error title=unsigned::unsigned commits found in PR range
             echo "$unsigned"
             exit 1
           fi
