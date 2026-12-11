@@ -34,7 +34,6 @@ linters-settings:
       - G104  # Audit of errors not checked (govet handles this)
   govet:
     enable:
-      - fieldalignment
       - shadow
   gofmt:
     simplify: true

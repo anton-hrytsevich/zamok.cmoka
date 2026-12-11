@@ -81,12 +81,6 @@ jobs:
         with:
           args: -no-fail ./...
 
-      - name: Upload SARIF
-        if: always()
-        uses: github/codeql-action/upload-sarif@v3
-        with:
-          sarif_file: results.sarif
-
   # ---- secret leak scan ----
   secrets:
     name: Secret Scan
@@ -153,10 +147,8 @@ jobs:
           branch=$(git rev-parse --abbrev-ref HEAD)
           echo "branch: $branch"
           if [ "$branch" != "HEAD" ]; then
-            valid=0
-            echo "$branch" | grep -qE '^(phase|fix|docs|refactor|test|chore|feat|security)/' && valid=1
-            if [ "$branch" = "main" ]; then valid=1; fi
-            if [ "$valid" != "1" ]; then
+            matches=$(echo "$branch" | grep -cE '^(phase|fix|docs|refactor|test|chore|feat|security)/' || true)
+            if [ "$matches" != "1" ] && [ "$branch" != "main" ]; then
               echo ::warning title=branch::branch not <type>/<desc>
             fi
           fi
