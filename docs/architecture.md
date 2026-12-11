@@ -983,14 +983,15 @@ Implementation rules:
   world/group-writable state;
 - every release includes schema compatibility, migration, rollback, and
   recovery-test results;
-- every push and PR runs full CI: compile, race tests, golangci-lint, gosec
-  SARIF, go vet, gofmt, go.mod-tidy check, go.sum verify, trufflehog and
-  gitleaks secret scans, govulncheck, commit-signing and branch-name checks;
+- every push and PR runs full CI per `.github/workflows/ci.yml`;
 - PR merges to `main` require passing `ci / PR Gate` per
   `docs/branch-protection.md`; branch protection rules are applied in the
   GitHub web UI against the settings documented there;
 - a local `.githooks/pre-commit` hook catches secrets, wrong author identity,
-  and missing signing key before every commit.
+  and missing signing key before every commit;
+- repository lifecycle, maintenance cadence, and publishing decision are
+  documented in `docs/security-maintenance-plan.md`;
+- branching, signing and workflow details are in `docs/git-workflow.md`.
 
 ## Phased Prototype
 
