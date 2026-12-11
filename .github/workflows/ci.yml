@@ -79,7 +79,7 @@ jobs:
       - name: gosec
         uses: securego/gosec@master
         with:
-          args: -no-fail -fmt sarif -out results.sarif ./...
+          args: -no-fail ./...
 
       - name: Upload SARIF
         if: always()
@@ -152,15 +152,11 @@ jobs:
         run: |
           branch=$(git rev-parse --abbrev-ref HEAD)
           echo "branch: $branch"
-          # in PR merge checks, branch is HEAD - skip
           if [ "$branch" != "HEAD" ]; then
-            valid="no"
-            for prefix in phase fix docs refactor test chore feat security; do
-              case "$branch" in
-                "$prefix/"*) valid="yes" ;;
-              esac
-            done
-            if [ "$valid" != "yes" ] && [ "$branch" != "main" ]; then
+            valid=0
+            echo "$branch" | grep -qE '^(phase|fix|docs|refactor|test|chore|feat|security)/' && valid=1
+            if [ "$branch" = "main" ]; then valid=1; fi
+            if [ "$valid" != "1" ]; then
               echo ::warning title=branch::branch not <type>/<desc>
             fi
           fi
