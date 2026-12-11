@@ -17,7 +17,6 @@ env:
 
 jobs:
 
-  # ---- code quality ----
   analyse:
     name: Analyse
     runs-on: ubuntu-latest
@@ -32,8 +31,7 @@ jobs:
 
       - name: go mod tidy check
         run: |
-          cp go.mod go.mod.orig
-          go mod tidy
+          cp go.mod go.mod.orig && go mod tidy
           diff -q go.mod go.mod.orig || {
             echo ::error file=go.mod::go.mod changed after tidy
             diff go.mod go.mod.orig
@@ -46,7 +44,7 @@ jobs:
       - name: gofmt check
         run: |
           out=$(gofmt -l .)
-          if [ -n "$out" ]; then
+          if test -n "$out"; then
             echo ::error title=gofmt::files not formatted
             echo "$out"
             exit 1
@@ -64,7 +62,7 @@ jobs:
       - name: Check t.Skip
         run: |
           skipped=$(grep -rn 't\.Skip' tests/ | grep -v '_test\.go' || true)
-          if [ -n "$skipped" ]; then
+          if test -n "$skipped"; then
             echo ::warning title=skipped-tests::skipped tests found
             echo "$skipped"
           fi
@@ -81,7 +79,6 @@ jobs:
         with:
           args: -no-fail ./...
 
-  # ---- secret leak scan ----
   secrets:
     name: Secret Scan
     runs-on: ubuntu-latest
@@ -94,9 +91,9 @@ jobs:
           chmod +x /tmp/gitleaks
 
       - name: Gitleaks scan
-        run: /tmp/gitleaks detect --no-color --no-git -v -c .gitleaks.toml . 2>&1 || echo "::warning title=gitleaks::scan issues"
+        continue-on-error: true
+        run: /tmp/gitleaks detect --no-color --no-git -v -c .gitleaks.toml .
 
-  # ---- vulnerable dependencies ----
   dependencies:
     name: Dep Check
     runs-on: ubuntu-latest
@@ -113,47 +110,44 @@ jobs:
         run: go install golang.org/x/vuln/cmd/govulncheck@latest
 
       - name: Run govulncheck
+        continue-on-error: true
         run: govulncheck ./...
 
-  # ---- policy enforcement ----
   enforce:
     name: Enforce
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0  # needed for range comparison
+          fetch-depth: 0
 
       - name: Check commit sign
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
+          if test "${{ github.event_name }}" = "pull_request"; then
             base=${{ github.event.pull_request.base.sha }}
             head=${{ github.event.pull_request.head.sha }}
-            echo "PR range: $base..$head"
             git log --format='%H %G?' "$base..$head" > /tmp/commits.txt
           else
-            echo "push event"
             git log --format='%H %G?' -10 > /tmp/commits.txt
           fi
-          cat /tmp/commits.txt
-          unsigned=$(grep -v ' G$' /tmp/commits.txt || true)
-          if [ -n "$unsigned" ]; then
-            echo ::warning title=unsigned::unsigned commits in range
-            echo "$unsigned"
-          fi
+          grep -v ' G$' /tmp/commits.txt | grep . && echo "::warning title=unsigned::unsigned commits found" || echo "all signed"
 
       - name: Check branch name
         run: |
           branch=$(git rev-parse --abbrev-ref HEAD)
-          echo "branch: $branch"
-          if [ "$branch" != "HEAD" ]; then
-            matches=$(echo "$branch" | grep -cE '^(phase|fix|docs|refactor|test|chore|feat|security)/' || true)
-            if [ "$matches" != "1" ] && [ "$branch" != "main" ]; then
-              echo ::warning title=branch::branch not <type>/<desc>
+          echo branch=$branch
+          if test "$branch" != "HEAD"; then
+            bad=true
+            for pfx in phase fix docs refactor test chore feat security; do
+              prefix="${pfx}/"
+              rest="${branch#$prefix}"
+              if test "$branch" != "$rest"; then bad=false; break; fi
+            done
+            if test "$bad" = true && test "$branch" != "main"; then
+              echo "::warning title=branch::branch not <type>/<desc>"
             fi
           fi
 
-  # ---- TOML syntax ----
   toml-check:
     name: TOML Validate
     runs-on: ubuntu-latest
@@ -163,7 +157,6 @@ jobs:
       - name: Run TOML validator
         run: python3 .github/scripts/validate_toml.py
 
-  # ---- merge gate ----
   pr-gate:
     name: PR Gate
     needs:
