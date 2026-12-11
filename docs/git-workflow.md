@@ -42,12 +42,26 @@ Never print the token or write it to a file.
 ## Flow
 
 1. Start from current `main`.
-2. Create a topic branch.
+2. Create a topic branch (`<type>/<desc>`).
 3. One focused change.
-4. Run checks.
-5. Independent review of the staged diff.
-6. Commit, push, open a PR.
-7. Antoś merges in the GitHub web UI.
+4. Install hooks: `git config core.hooksPath .githooks`
+5. Run checks: `go test -race ./... && go vet ./...`
+6. Independent review of the staged diff.
+7. Commit, push, open a PR.
+8. Wait for CI (`.github/workflows/ci.yml`) to pass.
+9. Antoś merges in the GitHub web UI.
+
+## PR checks
+
+Every push and PR triggers automated checks:
+
+| Check | Tool | Catches |
+|-------|------|---------|
+| Analyse | `go vet`, `golangci-lint`, `gosec` | Bugs, style, security smells |
+| Test | `go test -race -shuffle=on` | Regression, races |
+| Secret scan | `trufflehog`, `gitleaks` | Tokens/keys in code |
+| Dep check | `govulncheck` | Known vulnerable dependencies |
+| Enforce | git log, branch name | Unsigned commits, bad naming |
 
 Archive unmerged work with a tag instead of
 deleting it:

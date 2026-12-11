@@ -1,0 +1,47 @@
+#!/bin/sh
+# Pre-commit hook for zamok.cmoka
+# Run BEFORE every commit to catch common problems.
+# Install: git config core.hooksPath .githooks
+
+set -e
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+NC='\033[0m'
+
+echo "=== pre-commit checks ==="
+
+# 1. Check staged files for potential secrets
+if git diff --cached -p | grep -P '^(?:\+.*(?:password|token|secret|key|credential|passwd|pwd|auth)[^_]?\s*[:=]\s*['\''"](?!synthetic|example|test|fake|placeholder|our|your))' >/dev/null 2>&1; then
+    echo "${RED}ERROR: Potential secret value detected in staged changes.${NC}"
+    echo "Check the diff and use 'git reset' to unstage if needed."
+    exit 1
+fi
+
+# 2. Check for non-signed commits
+# (We can't check actual signing here, but we warn)
+if [ -z "$(git config user.signingkey)" ]; then
+    echo "${RED}WARNING: No signing key configured. Commit as palac8cmoka with ssh-sign.${NC}"
+fi
+
+# 3. Ensure commit author is correct
+author=$(git config user.name)
+if [ "$author" != "palac8cmoka" ]; then
+    echo "${RED}WARNING: Git user.name is '$author', should be 'palac8cmoka'${NC}"
+fi
+
+# 4. Quick syntax check on staged Go files
+staged_go=$(git diff --cached --name-only --diff-filter=ACM | grep '\.go$' || true)
+if [ -n "$staged_go" ]; then
+    for f in $staged_go; do
+        if [ -f "$f" ]; then
+            go vet "$f" 2>/dev/null || {
+                echo "${RED}go vet failed on $f${NC}"
+                exit 1
+            }
+        fi
+    done
+fi
+
+echo "${GREEN}pre-commit checks passed${NC}"
+exit 0

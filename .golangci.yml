@@ -1,0 +1,58 @@
+# golangci-lint configuration for zamok.cmoka
+run:
+  timeout: 3m
+  issues-exit-code: 1
+  tests: true
+
+output:
+  formats:
+    - format: colored-line-number
+
+linters:
+  enable:
+    - gosec
+    - gocritic
+    - gofmt
+    - goimports
+    - govet
+    - errcheck
+    - staticcheck
+    - ineffassign
+    - unconvert
+    - misspell
+    - prealloc
+    - noctx
+    - unparam
+    - nakedret
+  disable:
+    - unused # noisy for Phase 0 stubs
+
+linters-settings:
+  gosec:
+    excludes:
+      - G204  # Subprocess call (intentional for adapters)
+      - G104  # Audit of errors not checked (govet handles this)
+  govet:
+    enable:
+      - fieldalignment
+      - shadow
+  gofmt:
+    simplify: true
+  goimports:
+    local-prefixes: github.com/palac8cmoka/zamok
+
+issues:
+  exclude-rules:
+    - path: testdata/
+      linters:
+        - gosec
+        - prealloc
+    - path: tests/
+      linters:
+        - gosec
+    - path: internal/provider/provider.go
+      text: "hardcoded.key"
+      linters:
+        - gosec
+  max-issues-per-linter: 0
+  max-same-issues: 0

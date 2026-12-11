@@ -373,6 +373,6 @@ func TestProvider_SofttestShortBlobFails(t *testing.T) {
 	p := provider.NewSofttest("test-short")
 	_, err := p.Unwrap([]byte("too-short"), nil)
 	if err == nil {
-		t.Fatal("Unwrap with blob < 12 bytes must fail")
+		t.Fatal("Unwrap with blob < GCMNonceSize must fail")
 	}
 }

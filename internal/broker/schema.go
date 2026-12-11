@@ -12,6 +12,9 @@ const MaxFrameSize = 65536
 
 // Request is the canonical structure for every operation.
 // Unknown fields are rejected.
+//
+// TODO(phase1): replace Parameters with typed per-operation
+// parameter structs + strict decoder that rejects unknown fields.
 type Request struct {
 	RequestID   string         `json:"request_id"`
 	Operation   string         `json:"operation"`

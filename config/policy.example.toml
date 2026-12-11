@@ -9,6 +9,8 @@ service = "palac-telegram"
 allow = [
   { operation = "telegram.send-status", secret_id = "telegram.bot.runtime" },
 ]
+# Note: deny glob matching not implemented in Phase 0;
+# exact string match only until Phase 1.
 deny = ["metadata.read"]
 
 [[binding]]
@@ -17,6 +19,7 @@ service = "palac-ups"
 allow = [
   { operation = "ups.poll-readonly", secret_id = "ups.snmp.readonly" },
 ]
+# Note: deny glob matching not implemented in Phase 0.
 deny = ["*write*", "*control*"]
 
 [[binding]]
@@ -25,4 +28,5 @@ service = "hss-gateway"
 allow = [
   { operation = "health.read" },
 ]
+# Note: deny glob matching not implemented in Phase 0.
 deny = ["*secret*", "secret.release"]

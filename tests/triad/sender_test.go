@@ -7,7 +7,7 @@ import (
 	"github.com/palac8cmoka/zamok/testdata"
 )
 
-func TestTriad_SenderCanReleaseSecret(t *testing.T) {
+func TestTriad_SenderCanWrapSecret(t *testing.T) {
 	t.Parallel()
 
 	p := provider.NewSofttest("triad-sender")

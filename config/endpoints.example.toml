@@ -13,4 +13,3 @@ id = "ups-local"
 address = "127.0.0.1"
 port = 3493
 tls = false
-expected_fingerprint = ""

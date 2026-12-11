@@ -1,0 +1,10 @@
+# Code owners — every PR needs approval from these.
+# Pattern: owner at end matches every file.
+# Repo-level: Settings > Branches > main > Require
+#   pull request reviews > required reviewers = 1.
+* @anton-hrytsevich
+
+# Sensitive paths need explicit review.
+docs/architecture.md @anton-hrytsevich
+internal/provider/ @anton-hrytsevich
+SECURITY.md @anton-hrytsevich

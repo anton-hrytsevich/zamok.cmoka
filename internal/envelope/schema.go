@@ -2,6 +2,16 @@
 // and epoch-tuple schemas.
 package envelope
 
+// Domain tags for signing — each signing key purpose
+// has a fixed domain to prevent cross-purpose signature reuse.
+const (
+	DomainTagEnvelope       = "zamok-hss-signed-envelope-v1"
+	DomainTagEpochTuple     = "zamok-owner-epoch-tuple-v1"
+	DomainTagBackupManifest = "zamok-backup-manifest-v1"
+	DomainTagAuditCheckpoint = "zamok-audit-checkpoint-v1"
+	DomainTagKeyTransition  = "zamok-key-transition-v1"
+)
+
 // ---------- HSS request envelope ----------
 
 type SignedEnvelope struct {
@@ -12,7 +22,7 @@ type SignedEnvelope struct {
 	Path           string `json:"path"`
 	RequestID      string `json:"request_id"`
 	BodyHash       string `json:"body_hash"`
-	Payload        string `json:"payload,omitempty"`         // inner request body
+	Payload        []byte `json:"payload,omitempty"`         // inner request body; cleared after use
 	Nonce          string `json:"nonce"`                     // 128-bit hex
 	Sequence       string `json:"sequence"`                  // canonical decimal string
 	IssuedAt       string `json:"issued_at"`                 // RFC 3339 UTC

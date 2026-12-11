@@ -63,6 +63,8 @@ def main() -> None:
         print(f"error: {detail}", file=sys.stderr)
         sys.exit(1)
 
+    # TODO(phase1): add --quiet flag to suppress stdout;
+    # pipe to file or consumer instead.
     print(resp["value"])
 
 

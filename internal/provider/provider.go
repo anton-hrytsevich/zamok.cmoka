@@ -6,8 +6,11 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
-	"io"
+	"errors"
 )
+
+// GCMNonceSize is the AES-GCM standard nonce length (12 bytes).
+const GCMNonceSize = 12
 
 // ---------- provider interface ----------
 
@@ -46,7 +49,9 @@ type Provider interface {
 
 // ---------- softtest provider ----------
 
-// softtestAESKey is a hardcoded 32-byte AES-256 key for testing.
+// softtestAESKey is a hardcoded 32-byte AES-256 key for
+// testing only. SofttestProvider refuses Production()=true.
+// Real TPM or PKCS#11 providers never hold this key.
 var softtestAESKey = []byte("ABCDEFGHIJKLMNOPQRSTUVWXYZ123456")
 
 type SofttestProvider struct {
@@ -66,8 +71,7 @@ func (p *SofttestProvider) Status() (Status, error) {
 }
 
 func (p *SofttestProvider) Wrap(plaintext, aad []byte) ([]byte, error) {
-	// Generate random 12-byte nonce
-	nonce := make([]byte, 12)
+	nonce := make([]byte, GCMNonceSize)
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, err
 	}
@@ -87,12 +91,11 @@ func (p *SofttestProvider) Wrap(plaintext, aad []byte) ([]byte, error) {
 }
 
 func (p *SofttestProvider) Unwrap(blob, aad []byte) ([]byte, error) {
-	// Blob format: nonce (12 bytes) || ciphertext
-	if len(blob) < 12 {
-		return nil, io.ErrUnexpectedEOF
+	if len(blob) < GCMNonceSize {
+		return nil, errors.New("blob too short")
 	}
-	nonce := blob[:12]
-	ciphertext := blob[12:]
+	nonce := blob[:GCMNonceSize]
+	ciphertext := blob[GCMNonceSize:]
 
 	block, err := aes.NewCipher(softtestAESKey)
 	if err != nil {

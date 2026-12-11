@@ -1,0 +1,220 @@
+# PR checks: code analyse, compile, test, lint,
+# secret scan, dep vuln check, fmt enforce.
+# Run on every push (topic branches) and PR.
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["main"]
+
+# Cancel running if a newer push arrives.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: "1.21"
+
+jobs:
+  analyse:
+    name: Analyse
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Check go.sum is present
+        run: |
+          if [ ! -f go.sum ]; then
+            echo "::error file=go.sum::go.sum missing — run 'go mod tidy'"
+            exit 1
+          fi
+
+      - name: go mod tidy check
+        run: |
+          cp go.mod go.mod.orig
+          go mod tidy
+          if ! diff -q go.mod go.mod.orig >/dev/null; then
+            echo "::error file=go.mod::go.mod changed after 'go mod tidy' — run it locally"
+            diff go.mod go.mod.orig
+            exit 1
+          fi
+
+      - name: go mod verify
+        run: go mod verify
+
+      - name: gofmt check
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "::error title=gofmt::Files not gofmt-formatted:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: Compile
+        run: go build ./...
+
+      - name: Test
+        run: go test -v -count=1 -race -shuffle=on ./... 2>&1
+
+      - name: Check for t.Skip in merged code
+        run: |
+          skipped=$(grep -rn 't\.Skip' tests/ | grep -v '_test\.go' || true)
+          if [ -n "$skipped" ]; then
+            echo "::warning title=skipped-tests::Skipped tests found (still runnable but flag intent):"
+            echo "$skipped"
+          fi
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v6
+        with:
+          version: latest
+          args: --timeout=3m --issues-exit-code=1
+          only-new-issues: false
+
+      - name: gosec security scan
+        uses: securego/gosec@master
+        with:
+          args: -no-fail -fmt sarif -out results.sarif ./...
+
+      - name: Upload SARIF results
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: results.sarif
+
+  secrets:
+    name: Secret Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: truffleHOog secret scan
+        uses: trufflesecurity/trufflehog@main
+        with:
+          extra_args: --results=verified,fail --no-update
+
+      - name: GitLeaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  dependencies:
+    name: Dep Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: govulncheck
+        uses: golang/govulncheck-action@v1
+        with:
+          go-version-input: ${{ env.GO_VERSION }}
+
+  enforce:
+    name: Enforce
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check commit sign
+        run: |
+          git log --format='%H %G?' -5
+          unsigned=$(git log --format='%H %G?' -5 | grep -v ' G$' || true)
+          if [ -n "$unsigned" ]; then
+            echo "::error title=unsigned::Unsigned commits found:"
+            echo "$unsigned"
+            exit 1
+          fi
+
+      - name: Check PR title format
+        if: github.event_name == 'pull_request'
+        run: |
+          title="${{ github.event.pull_request.title }}"
+          if echo "$title" | grep -qvE '^(phase|fix|docs|refactor|test|chore|feat|security)(\([a-z]+\))?:'; then
+            echo "::warning title=pr-title::PR title should start with semantic prefix (phase|fix|docs|refactor|test|chore|feat|security)"
+          fi
+
+      - name: Check branch naming
+        run: |
+          branch="${GITHUB_REF#refs/heads/}"
+          if echo "$branch" | grep -qvE '^(phase|fix|docs|refactor|test|chore|feat|security)/[a-z0-9._-]+$'; then
+            echo "::warning title=branch-name::Branch '$branch' not following pattern: <type>/<description>"
+          fi
+
+  validate-yml:
+    name: YAML Validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check TOML files
+        uses: arduino/setup-task@v2
+      - run: |
+          if command -v python3 &>/dev/null; then
+            python3 -c "
+import tomllib, sys, pathlib
+for f in pathlib.Path('.').rglob('*.toml'):
+    with open(f, 'rb') as fh:
+        try:
+            tomllib.load(fh)
+        except Exception as e:
+            print(f'::error file={f}::Invalid TOML: {e}')
+            sys.exit(1)
+            "
+          fi
+
+      - name: Parse JSON test fixtures
+        run: |
+          for f in $(find . -name '*.json' -path '*/testdata/*' 2>/dev/null); do
+            python3 -m json.tool "$f" >/dev/null || {
+              echo "::error file=$f::Invalid JSON fixture"
+              exit 1
+            }
+          done
+
+  pr-gate:
+    name: PR Gate
+    needs:
+      - analyse
+      - secrets
+      - dependencies
+      - enforce
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check gate status
+        run: |
+          echo "analyse:    ${{ needs.analyse.result }}"
+          echo "secrets:    ${{ needs.secrets.result }}"
+          echo "deps:       ${{ needs.dependencies.result }}"
+          echo "enforce:    ${{ needs.enforce.result }}"
+          json='${{ toJSON(needs) }}'
+          all_ok=true
+          for job in analyse secrets dependencies enforce; do
+            status=$(echo "$json" | python3 -c "import json,sys; print(json.load(sys.stdin)['$job']['result'])")
+            if [ "$status" != "success" ]; then
+              echo "::error title=$job::$status"
+              all_ok=false
+            fi
+          done
+          if [ "$all_ok" = false ]; then
+            exit 1
+          fi
+          echo "PR gate PASSED"

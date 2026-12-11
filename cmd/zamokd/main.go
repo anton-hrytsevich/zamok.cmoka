@@ -10,5 +10,5 @@ import (
 
 func main() {
 	fmt.Fprintln(os.Stderr, "zamokd: Phase 0 — schemas only")
-	os.Exit(2)
+	os.Exit(1)
 }
