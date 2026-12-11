@@ -5,10 +5,10 @@ package adapters
 type Operation string
 
 const (
-	OpTelegramSendStatus    Operation = "telegram.send-status"
-	OpHikvisionReadStatus   Operation = "hikvision.read-status"
+	OpTelegramSendStatus     Operation = "telegram.send-status"
+	OpHikvisionReadStatus    Operation = "hikvision.read-status"
 	OpHikvisionFetchSnapshot Operation = "hikvision.fetch-snapshot"
-	OpUPSPollReadonly       Operation = "ups.poll-readonly"
+	OpUPSPollReadonly        Operation = "ups.poll-readonly"
 )
 
 type AdapterResult struct {

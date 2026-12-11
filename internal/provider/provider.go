@@ -15,10 +15,10 @@ const GCMNonceSize = 12
 // ---------- provider interface ----------
 
 type Status struct {
-	ID             string `json:"id"`
-	Healthy        bool   `json:"healthy"`
-	Capability     string `json:"capability"`
-	PolicyDigest   string `json:"policy_digest"`
+	ID           string `json:"id"`
+	Healthy      bool   `json:"healthy"`
+	Capability   string `json:"capability"`
+	PolicyDigest string `json:"policy_digest"`
 }
 
 type Provider interface {

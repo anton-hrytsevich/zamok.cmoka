@@ -40,16 +40,16 @@ func TestResponse_AllFieldsRoundTrip(t *testing.T) {
 		UptimeSec:      42,
 	}
 	r := broker.Response{
-		RequestID:            "r1",
-		Result:               broker.ResultAccepted,
-		AuditID:              "aud-1",
+		RequestID:             "r1",
+		Result:                broker.ResultAccepted,
+		AuditID:               "aud-1",
 		ProviderSecretVersion: 3,
-		ErrorClass:           broker.ErrClassAuth,
-		ErrorDetail:          "unauthorized",
-		Value:                []byte("s3cr3t"),
-		Version:              2,
-		State:                "active",
-		Health:               &health,
+		ErrorClass:            broker.ErrClassAuth,
+		ErrorDetail:           "unauthorized",
+		Value:                 []byte("s3cr3t"),
+		Version:               2,
+		State:                 "active",
+		Health:                &health,
 	}
 	data, err := json.Marshal(r)
 	if err != nil {

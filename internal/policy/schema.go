@@ -5,8 +5,8 @@ package policy
 // ---------- policy.toml ----------
 
 type Policy struct {
-	ReleaseEpoch    int              `toml:"release_epoch"`
-	Bindings        []Binding        `toml:"binding"`
+	ReleaseEpoch int       `toml:"release_epoch"`
+	Bindings     []Binding `toml:"binding"`
 }
 
 type Binding struct {
@@ -24,10 +24,10 @@ type Allow struct {
 // ---------- endpoints.toml ----------
 
 type EndpointConfig struct {
-	ID          string `toml:"id"`
-	Address     string `toml:"address"`
-	Port        int    `toml:"port"`
-	TLS         bool   `toml:"tls"`
+	ID                  string `toml:"id"`
+	Address             string `toml:"address"`
+	Port                int    `toml:"port"`
+	TLS                 bool   `toml:"tls"`
 	ExpectedFingerprint string `toml:"expected_fingerprint,omitempty"`
 }
 
