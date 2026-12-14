@@ -1,51 +1,59 @@
 # Branch Protection
 
-These settings must be applied in the GitHub web UI:
-`Settings > Branches > Add branch protection rule`.
+## Status: LIVE
+
+All rules below are **enforced** by GitHub.
+The merge button is blocked unless all pass.
+
+Applied 2026-12-14. Repo is public — all GitHub
+Free features active.
 
 ## Rule: `main`
 
-| Setting | Value |
-|---------|-------|
-| Require pull request reviews | ✅ |
-| Required approvals | 1 |
-| Dismiss stale reviews | ✅ |
-| Require review from Code Owners | ✅ |
-| Require status checks | ✅ |
-| Status checks | `ci / Analyse`, `ci / Secret Scan`, `ci / Dep Check`, `ci / Enforce`, `ci / PR Gate` |
-| Require branches up to date | ✅ |
-| Require signed commits | ✅ |
-| Include administrators | ✅ |
-| Lock branch | ❌ |
-| Allow deletions | ❌ |
-| Allow force pushes | ❌ |
+| Setting | Value | Enforced |
+|---------|-------|----------|
+| Require pull request before merging | ✅ | ✅ |
+| Required approvals | 1 | ✅ |
+| Dismiss stale reviews | ✅ | ✅ |
+| Require review from Code Owners | ✅ | ✅ |
+| Require status checks to pass | ✅ | ✅ |
+| Status checks | `ci / Analyse`, `ci / Secret Scan`, `ci / Dep Check`, `ci / Enforce`, `ci / PR Gate` | ✅ |
+| Require branches up to date | ✅ | ✅ |
+| Require signed commits | ✅ | ✅ |
+| Include administrators | ✅ | ✅ (no bypass) |
+| Allow force pushes | ❌ | ✅ |
+| Allow deletions | ❌ | ✅ |
 
 ## Rule: `phase*`
 
-| Setting | Value |
-|---------|-------|
-| Require signed commits | ✅ |
-| Allow force pushes | ✅ (topic branch cleanup) |
+| Setting | Value | Enforced |
+|---------|-------|----------|
+| Require signed commits | ✅ | ✅ |
+| Allow force pushes | ✅ (topic branch cleanup) | ✅ |
 
-## Local enforcement
+## Security & Analysis
 
-Install the hook:
+All enabled in repo Settings:
+
+- ✅ Secret scanning
+- ✅ Secret scanning push protection
+- ✅ Dependabot alerts
+- ✅ Dependabot security updates
+- ✅ Automatically delete head branches
+
+## CI Checks
+
+| Check | What it catches |
+|-------|-----------------|
+| `ci / Analyse` | Broken code, lint, format, vet, test failures |
+| `ci / Secret Scan` | Accidental commit of tokens/passwords |
+| `ci / Dep Check` | Known vulnerable dependencies (govulncheck) |
+| `ci / Enforce` | Unsigned commits outside range, bad branch name |
+| `ci / PR Gate` | Aggregate of all above — blocks merge |
+
+## Local Enforcement
+
 ```powershell
 git config core.hooksPath .githooks
+make hooks
 ```
-
-Or run `make hooks`.
-
-## CI status
-
-All PR checks run automatically via `.github/workflows/ci.yml`.
-Merge is blocked unless the `PR Gate` job passes.
-
-## What each check protects against
-
-| Check | Threat |
-|-------|--------|
-| `analyse` | Broken code, lint, format, vet errors |
-| `secret scan` | Accidental commit of tokens/passwords |
-| `dep check` | Known vulnerable dependencies |
-| `enforce` | Unsigned commits, bad PR/branch naming

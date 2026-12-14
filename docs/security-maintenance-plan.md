@@ -4,18 +4,21 @@ How zamok.cmoka stays protected, current, and
 supportable across its lifecycle. Published repo
 gets free GitHub tooling; private repo gets less.
 
-## 1. Current State
+## 1. Current State (2026-12-14)
 
 | Dimension | Status | Risk |
 |-----------|--------|------|
-| CI checks | 6 jobs pass (Analyse, Secrets, Deps, Enforce, TOML, PR Gate) | Low |
-| Branch protection | **Not enforced** — private repo on Free plan | **High** |
+| Repo visibility | **Public** | Low — no secrets in repo |
+| CI checks | 6 jobs (Analyse, Secrets, Deps, Enforce, TOML, PR Gate) | Low |
+| Branch protection | **Enforced** — all 5 status checks, 1 review, signed commits | ✅ **Live** |
+| Required PR reviews | 1 approval + CODEOWNERS | ✅ Live |
+| Required signed commits | Enabled on `main` | ✅ Live |
 | Dependabot | Configured at `.github/dependabot.yml` | Runs |
-| Secret scanning | Gitleaks in CI | Low |
-| Signed commits | Author identity `palac8cmoka` | Medium if unchecked |
+| Secret scanning (GitHub native) | Enabled + push protection | ✅ Free on public |
+| Secret scanning (Gitleaks CI) | `.gitleaks.toml` allowlist | ✅ Double coverage |
 | Go vuln check | `govulncheck` in CI (Go 1.23, no vulns) | Low |
 | githooks | `.githooks/pre-commit` installed | Manual |
-| Code review | AGENTS.md mandates review before commit | Manual |
+| Code review | AGENTS.md mandates review before commit | Manual + GitHub enforced |
 | Architecture docs | Up-to-date | Low |
 
 ## 2. The Free-Plan Gap
