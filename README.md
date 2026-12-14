@@ -5,7 +5,9 @@ name: `vault.cmoka` (working name Dragon Vault).
 
 Zamok keeps minimum-rights runtime credentials
 and runs allowlisted operations for smart-home
-services. Callers get results, never raw secrets.
+services. Callers get results; a raw secret goes
+only to a local caller with an explicit, audited
+release grant. Written in Go.
 It is not the owner password manager.
 
 ## Status

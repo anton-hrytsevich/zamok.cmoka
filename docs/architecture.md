@@ -11,8 +11,9 @@ The owner vault and Zamok remain separate:
 
 - the owner vault stores human admin credentials, recovery codes, account
   ownership, and emergency instructions;
-- Zamok stores only minimum-rights runtime credentials and performs
-  allowlisted operations for smart-home services;
+- Zamok stores only minimum-rights runtime credentials, performs
+  allowlisted operations for smart-home services, and releases a raw value
+  only to a local caller holding an explicit release grant for that secret;
 - HSS receives no third-party bearer token and calls narrow services on the
   OnLogic host;
 - Git stores schemas, secret IDs, policy, and tests, never secret values.
@@ -24,8 +25,11 @@ The owner vault and Zamok remain separate:
    boot, Secure Boot and physical-console controls have been qualified against
    the exact theft scenario.
 2. Automation resumes unattended after a normal reboot on approved hardware.
-3. Local consumers can request approved operations but cannot retrieve raw
-   secret values or enumerate unrelated secret IDs.
+3. Local consumers can request approved operations. A raw secret value is
+   released only through `secret.release`, only on the caller's dedicated
+   local release socket, only for a secret marked releasable and granted to
+   that exact caller, and every release is audited. No caller can enumerate
+   unrelated secret IDs. See **Secret Release**.
 4. During normal service, every credential can be rotated and revoked without
    rebuilding the operating-system image. Provider or host loss uses a clean
    bootstrap and upstream credential reissue; V1 does not recover old runtime
@@ -46,7 +50,8 @@ The owner vault and Zamok remain separate:
 - It does not protect an upstream account after an attacker has legitimately
   taken over that upstream account.
 - It does not make HSS, OnLogic, LAN, or vendor clouds trustworthy.
-- It does not provide arbitrary `get-secret` or `decrypt` APIs.
+- It does not provide arbitrary `get-secret` or `decrypt` APIs. The bounded
+  `secret.release` operation is the only raw-value path.
 - V1 does not create a portable runtime-secret recovery envelope, clone a
   provider private key, or place a second DEK-unwrapping capability offline.
 - It cannot simultaneously promise unattended same-host boot and resistance to
@@ -68,7 +73,8 @@ must depend on protected keys, least privilege, and recovery, not obscurity.
 | Copied disk image/backup | unwrap fails away from approved hardware | endpoint/account metadata may still justify rotation |
 | Stolen removable token only | disk ciphertext is absent and token PIN/rate limits resist use | revoke provider identity and replace token |
 | LAN caller compromise | caller can invoke only its exact allowlisted operations | attacker can abuse those operations until identity is disabled |
-| One service compromise | no secret listing, raw export, or cross-service access | its permitted operation remains usable as an oracle |
+| One service compromise | no secret listing, raw export, or cross-service access | its permitted operation remains usable as an oracle; any secret released to it is compromised and is rotated |
+| Network interception, including record-now-decrypt-later | release never crosses the network; the HSS gateway uses mTLS with hybrid post-quantum key exchange | adapter traffic to vendors and LAN devices uses whatever each endpoint supports, often classical TLS or none; a classical HSS fallback needs owner acceptance |
 | Malicious vendor response | strict parser, size/time limits, no secret disclosure | vendor can deny service or return plausible bad data |
 | Vendor/cloud outage | local safety continues; stale controls are not queued | remote status/notification becomes degraded |
 | Rollback to vulnerable build | a qualified TPM NV gate rejects an unapproved epoch; otherwise signed checkpoints detect operator rollback only | owner authorizes a known recovery build at a new, higher epoch |
@@ -120,6 +126,15 @@ caller -> Unix socket -> peer identity -> operation policy -> schema check
        -> caller receives operation result, never raw secret
 ```
 
+Release flow, local socket only:
+
+```text
+caller -> release socket -> peer identity -> release grant for secret ID
+       -> durable audit intent -> decrypt in broker memory
+       -> value in one response frame -> erase broker copy
+       -> audit DELIVERED or INDETERMINATE (never the value)
+```
+
 ## Components
 
 ### Owner Vault
@@ -146,6 +161,12 @@ master passphrase, key file, or database.
 It owns:
 
 - `/run/zamok/zamok.sock` - local operation socket;
+- `/run/zamok/release/<caller>/release.sock` - one release socket per granted
+  caller;
+- `/run/zamok/owner.sock` - owner socket for `zamokctl` activation,
+  rotation, and recovery. The service manager creates it `root:root 0600`
+  and passes it in; it is served in every state after preflight and accepts
+  only kernel peer UID 0, with the actor role audited;
 - `/var/lib/zamok/store.db` - metadata and encrypted payloads;
 - `/var/lib/zamok/audit/` - redacted local audit segments;
 - `/etc/zamok/policy.toml` - root-owned, non-secret operation policy;
@@ -158,7 +179,11 @@ remote APIs may listen on the LAN.
 ### HSS Remote Boundary
 
 The HSS-facing gateway runs on OnLogic and exposes only operation-specific
-endpoints over TLS 1.3 with mutual certificate authentication. The offline CA
+endpoints over TLS 1.3 with mutual certificate authentication. Key exchange is
+configured explicitly as `X25519MLKEM768` only, rather than taken from library
+defaults, so there is no silent classical fallback. If HSS cannot negotiate
+it, adding classical X25519 requires the owner-accepted readiness-gate item.
+The offline CA
 issues separate bounded-lifetime HSS client and OnLogic server identities. HSS
 pins the current and explicitly staged next OnLogic server identity; OnLogic
 uses an explicit current/next HSS client-key allowlist rather than depending on
@@ -220,10 +245,12 @@ build a fixed protocol request, use only configured endpoints, validate the
 response, and return a redacted result. They must not accept arbitrary URLs,
 headers, shell commands, OIDs, filesystem paths, or request bodies from callers.
 
-Where a library cannot run in-process, a dedicated adapter worker may receive a
-secret through a private inherited descriptor. That worker is still trusted,
-gets only one secret class, has no listening socket, and is terminated after a
-bounded request. A caller never receives that descriptor or secret.
+Every adapter operation that touches plaintext runs in a dedicated short-lived
+worker process. The worker receives the secret through a private inherited
+descriptor, is still trusted, gets only one secret class, has no listening
+socket, and exits after a bounded request. Exit limits how long plaintext
+lives; it does not erase memory. A caller never receives that descriptor or
+secret.
 
 ### Hardware Provider
 
@@ -274,7 +301,9 @@ variables, shell history, logs, crash dumps, draft releases, or operator diaries
 1. **Owner boundary:** human recovery material is outside every automation host.
 2. **Hardware boundary:** TPM/token performs a non-exportable key operation.
 3. **Host boundary:** decrypted runtime data exists only on the approved live
-   host and only while an operation needs it.
+   host and only while an operation needs it. A value delivered by
+   `secret.release` leaves this boundary and lives in the caller until it
+   exits.
 4. **Process boundary:** callers authenticate by kernel-supplied Unix peer
    credentials, not caller-provided usernames.
 5. **Operation boundary:** authorization is `(peer identity, operation,
@@ -325,11 +354,22 @@ Plaintext lifetime requirements:
 - do not swap vault memory, or use locked memory where platform limits allow;
 - bound operation time and kill hung adapter workers.
 
+These rules bind the broker and its workers. Once `secret.release` delivers a
+value, only the caller duties in **Secret Release** apply, and erasure in the
+caller is not guaranteed.
+
 These reduce exposure but do not defeat hostile live root.
 
 ## TPM 2.0 Provider
 
 Preferred when the OnLogic hardware exposes a qualified TPM 2.0 device.
+
+The candidate ML350G-10 lists Intel Platform Trust Technology (PTT) in the
+vendor specification: a firmware TPM 2.0 in the chipset, not a discrete chip.
+It is unconfirmed on the actual unit until `tpm2_getcap properties-fixed`
+reports it, it may be disabled in firmware, and firmware TPMs need current
+firmware because of past vulnerabilities. A replacement host is selected with
+TPM 2.0.
 
 Design:
 
@@ -421,7 +461,8 @@ the qualification report.
 Transport:
 
 - Unix domain socket only;
-- root-owned parent directory, socket group limited per caller role;
+- root-owned parent directory, socket group limited per caller role; the
+  service manager creates every socket and passes it to `zamokd`;
 - kernel peer UID/GID/PID captured (`SO_PEERCRED` or platform equivalent);
 - length-prefixed UTF-8 JSON frames, maximum 64 KiB;
 - one request ID per operation; strict schema; reject unknown fields;
@@ -434,11 +475,17 @@ Required operations:
 | `health.read` | readiness without secret use | state, provider health, build |
 | `metadata.read` | one explicitly allowed secret ID | version/state/rotation date |
 | `operation.execute` | run allowlisted adapter action | status, redacted payload, audit ID |
+| `secret.release` | one releasable secret ID granted to this caller | raw value, version, audit ID |
 | `rotation.stage` | owner tool stages new encrypted version | version and audit ID |
 | `rotation.activate` | owner tool switches verified version | active version and audit ID |
-| `rotation.revoke` | mark old version unusable | state and audit ID |
+| `rotation.revoke` | owner tool marks old version unusable | state and audit ID |
 
-Forbidden operations include `secret.get`, `secret.list`, arbitrary decrypt,
+`rotation.*`, activation, and recovery operations are served only on the owner
+socket, never on the operation socket or a release socket. Policy load rejects
+any service grant of them.
+
+Forbidden operations include `secret.get`, `secret.list`, release of a secret
+not marked releasable, arbitrary decrypt,
 arbitrary HTTP, arbitrary SNMP, shell execution, filesystem reads, and caller-
 provided endpoint overrides.
 
@@ -467,7 +514,8 @@ Example response:
 ```
 
 The response never contains token, password, authorization header, request URL
-with credentials, vendor raw body, or token-derived identifier.
+with credentials, vendor raw body, or token-derived identifier. The only
+exception is the value field of a granted `secret.release` response.
 
 ## Authorization Policy
 
@@ -487,6 +535,14 @@ palac-ups uid
 hss-gateway uid
   allow health.read
   deny all direct third-party secret operations
+  deny secret.release
+
+example-tool uid
+  bind release socket /run/zamok/release/example-tool/release.sock
+  allow secret.release secret-id example.api.readonly
+    limit 10 releases per hour
+  allow secret.release secret-id example.db.readonly
+    limit 10 releases per hour
 ```
 
 Controls:
@@ -494,10 +550,74 @@ Controls:
 - one Unix account per service;
 - no shared supplementary group that grants every operation;
 - policy loads before readiness and fails closed on invalid or unknown entries;
-- policy changes require root-owned atomic replacement and emit an audit event;
+- any change to `policy.toml` or `endpoints.toml` needs root-owned atomic
+  replacement, a new owner-signed epoch tuple with a strictly higher
+  `release_epoch`, and a `zamokd` restart; there is no in-place reload.
+  Startup rejects a tuple whose epoch is below the accepted high-water mark,
+  or equal to it with different digests. The audit event is emitted when
+  `zamokd` starts with the new verified policy;
 - adapter endpoints are configured by identity, address family, port, TLS
   policy, and expected certificate/device identity where supported;
 - input values use enumerations and numeric bounds, never free-form commands.
+
+## Secret Release
+
+Some consumers, such as Antoś's Python tools and daemons, need the credential
+itself rather than a Zamok-run operation. `secret.release` serves them under
+these rules:
+
+- **Local only.** Release is served on Unix sockets alone. No network
+  listener, including the HSS gateway, can release a value, so release never
+  sends a secret across the network. Remote release requires a contract
+  change.
+- **Opt-in per secret.** A secret record is `releasable=false` by default.
+  Owner-secret and hardware-secret classes can never be releasable. A
+  `REFRESH_FAMILY` credential, or any credential the upstream rotates when
+  used, can never be releasable, because the caller's use would silently
+  invalidate Zamok's stored copy.
+- **Dedicated socket per caller.** Each release caller gets its own listening
+  socket, `/run/zamok/release/<caller>/release.sock`. The service manager
+  creates it as root before `zamokd` starts and passes the descriptor to
+  `zamokd` (socket activation), so the unprivileged daemon never needs write
+  access to the directory. The directory is `root:<caller-group>` mode `0710`.
+  The operation socket never serves `secret.release`.
+- **Caller binding.** Policy binds each release socket to exactly one peer
+  UID/GID. Policy load fails if two bindings share a UID or a socket. A UID
+  arriving on another caller's socket is denied.
+- **Exact grants.** Each binding lists explicit secret IDs, each with its own
+  rate limit. There is no wildcard grant and no listing.
+- **Identity by kernel.** Authorization uses the kernel peer UID/GID. PID is
+  recorded for audit but never authorizes, because PIDs are reused.
+- **Containers.** A release-granted container runs with a pinned non-root
+  `--user` unique on the host, `--cap-drop ALL`, `no-new-privileges`, and
+  only its own release socket directory bind-mounted. Peer UID 0 is denied.
+  A user-namespace mapping is documented and tested before a grant.
+  Membership in the `docker` group is root-equivalent: it reaches every
+  release socket, every released value, and the owner socket on the host.
+- **Audit before release.** The broker durably writes the authorization and
+  intent event before decrypting, and refuses the release if that write fails.
+  Afterwards it records `DELIVERED`, or `INDETERMINATE` if the frame may have
+  been sent. Records hold peer, socket, secret ID, version, and result, never
+  the value. Denials are audited too. See **Audit Model**.
+- **Delivery.** The value is returned in one response frame and the broker
+  copy is erased.
+- **Caller duties.** The caller keeps the value in memory only, never in
+  files, environment variables, command arguments, logs, or crash reports,
+  and disables core dumps (`RLIMIT_CORE=0` or container ulimit, and
+  `PR_SET_DUMPABLE=0`). Python cannot reliably erase memory because `str` and
+  `bytes` are immutable and copied by buffers, so the value can persist in the
+  caller until the process exits.
+- **Rotation.** Release callers are consumers. Each binding names, in the
+  rotation plan of every granted secret, how the caller is stopped or told to
+  re-fetch, and its maximum outage. Each releasable secret declares a proof
+  method for a new version: a read-only verification adapter, or an
+  owner-run check whose PASS/FAIL is audited before activation. Revocation
+  cannot reach a copy already in a caller; it takes effect upstream.
+- **Consequence.** A released secret is exposed to everything the caller can
+  do. Compromise of a release-granted caller requires rotation of every secret
+  released to it. Prefer `operation.execute` when an adapter can do the job.
+
+A small Python client in `clients/python/` uses only the standard library.
 
 ## Service States And Boot
 
@@ -534,9 +654,15 @@ Unattended boot sequence:
    the AEAD tag without contacting the vendor. Erase the plaintext immediately.
    Publish `AVAILABLE` only after this cryptographic check; publish
    `UNAVAILABLE` on unwrap or authentication failure.
-8. Open the Unix socket and publish broker `READY` only if every required record
+8. The operation socket serves only `health.read` while `LOCKED`; the owner
+   socket stays available for activation and recovery. Serve all caller
+   operations and every release socket, and publish broker `READY`, only if
+   every required record
    is `AVAILABLE`; otherwise remain `LOCKED`. Optional failures publish
-   `DEGRADED`.
+   `DEGRADED`. Socket descriptors passed by the service manager must be
+   exactly the operation socket, the owner socket, and one per policy release
+   binding; a missing or extra descriptor keeps the broker `LOCKED`. A policy
+   change that adds or removes a release binding also restarts its sockets.
 9. Start dependent services using system-manager ordering and bounded retries.
 
 An optional `UNCHECKED` record is verified on its first authorized operation.
@@ -548,6 +674,38 @@ is healthy.
 
 If any gate fails, remain `LOCKED`; do not repeatedly rotate, reset upstream
 credentials, or reboot the host. Recovery requires an explicit local action.
+
+## Power And Unattended Restart
+
+The host runs from a 12 V supply behind a UPS so short mains outages do not
+interrupt service or force a manual unlock. Unattended restart after a long
+outage needs all of:
+
+1. **UPS monitoring.** Network UPS Tools (NUT) watches the UPS over a USB link
+   (for example `usbhid-ups`), with `upsd` listening only on localhost, and
+   shuts the host down cleanly before the battery is exhausted. NUT runs
+   independently of Zamok, so its local `upsmon` password lives in
+   `upsd.users` on disk. It is an owner-accepted host-local credential, not a
+   runtime secret, and cannot control the UPS remotely. An SNMP-controlled UPS
+   would need a write community on disk and requires a documented
+   owner-accepted exception. Zamok stops through the
+   service manager, so the store closes without a partial write. The final
+   shutdown step commands the UPS to cut its output and restore it after a
+   delay (NUT kill-power with `offdelay` and `ondelay`), so the host sees a
+   power cycle even if mains returns while it is shutting down.
+2. **Power-on on restore.** The firmware power-restore setting (OnLogic "Auto
+   Power On" option) starts the host when its input power returns.
+3. **Start on boot.** The service manager starts `zamokd`, which follows the
+   unattended boot sequence above.
+4. **Provider.** With a qualified TPM, unwrap needs no person and the host
+   returns to `READY`. V1 stores real credentials only with a qualified TPM
+   (see **Production Readiness Gate**). A host without one holds only
+   synthetic or qualification secrets, may use the manual PKCS#11 provider,
+   and boots to `LOCKED` until Antoś unlocks it. Such a host is replaced by
+   one with TPM 2.0 before production.
+
+None of these is proven until the power-cut drill in Phase 2 passes on the
+real host.
 
 ## Rotation Protocol
 
@@ -561,7 +719,9 @@ it where simultaneous credentials are impossible.
 2. Provisioning tool reads it from protected standard input or approved local
    channel; it never echoes or stores it in shell history.
 3. Zamok encrypts a new immutable version as `staged`.
-4. A bounded adapter test proves the new version and expected permissions.
+4. A bounded adapter test proves the new version and expected permissions. A
+   release-only secret with no adapter is proved by its declared proof method
+   (see **Secret Release**) before activation.
 5. Atomically change it to `active`; previous version becomes `retiring`.
 6. Observe for a defined rollback window.
 7. Revoke the old upstream credential and mark its local version `revoked`.
@@ -592,9 +752,13 @@ Rotation capability classes:
   old family immediately, and wait or verify until issued access tokens can no
   longer be used. A vendor that cannot overlap families is `IN_PLACE`.
 
-The secret record declares its class. Every consuming adapter declares the same
+The secret record declares its class. Every consuming adapter and every release
+binding declares the same
 secret dependency, quiesce behavior, non-idempotent steps, and maximum planned
-outage before production. Crash recovery reconciles durable local state with a
+outage before production. Under `IN_PLACE`, release callers are stopped before
+the upstream change, `secret.release` returns retryable `DENIED` for that
+secret while it is `ROTATING`, and callers re-fetch only after the new version
+is active. Crash recovery reconciles durable local state with a
 read-only upstream check where the vendor supports one; uncertainty fails
 closed rather than guessing which credential is valid.
 
@@ -755,10 +919,11 @@ architecture version.
 Every runtime backup uses this barrier:
 
 1. Acquire the exclusive backup barrier, reject new operations with a bounded
-   retryable result, and drain in-flight adapter, rotation, provisioning, policy,
-   and audit-segment-rotation work.
-2. Load the immutable policy and endpoint files that will be captured and
-   calculate their canonical digests.
+   retryable result, and drain in-flight adapter, release, rotation,
+   provisioning, and audit-segment-rotation work.
+2. Use the exact policy, endpoint, and epoch-tuple bytes `zamokd` verified at
+   start and calculate their canonical digests. If the files on disk no longer
+   match those digests, abort the backup with a retryable result.
 3. Close and durably sync the current audit segment. Sign its checkpoint and
    obtain the independent sink's accepted sequence/digest receipt.
 4. In one database transaction, allocate the next backup generation and record
@@ -876,7 +1041,7 @@ Each event records:
 - peer UID/service identity;
 - operation and public secret ID;
 - secret version number, never value or fingerprint fragment;
-- adapter and endpoint ID;
+- adapter and endpoint ID, or release socket for `secret.release`;
 - authorization decision, outcome, duration, and redacted error class;
 - build, policy version, and provider identity;
 - rotation/recovery actor role for owner operations.
@@ -889,7 +1054,10 @@ Before adapter dispatch, the broker durably writes an authorization and intent
 event. If that write fails, no operation is dispatched. After dispatch, it
 durably records the result; if that write fails after a possible side effect,
 the caller receives `INDETERMINATE`, an alert is raised, and a non-idempotent
-operation is never retried automatically. If local audit storage is unavailable
+operation is never retried automatically. `secret.release` follows the same
+rule: intent before decrypt, then `DELIVERED` or `INDETERMINATE`. If that
+result write fails after a value may have been sent, an alert is raised and
+the broker enters `LOCKED`. If local audit storage is unavailable
 or full, secret-using operations enter `LOCKED` while `health.read` remains
 available. An independent-sink outage enters `DEGRADED` while a bounded local
 checkpoint queue has space, then `LOCKED` before any accepted history would be
@@ -949,7 +1117,55 @@ Alerts:
   it; hardware unwrap itself remains offline-capable.
 
 Operator tools run separately from the daemon. Normal services cannot invoke
-provisioning, rotation, recovery, policy reload, or backup export operations.
+provisioning, rotation, recovery, policy replacement, or backup export
+operations.
+
+## Implementation Stack
+
+Zamok is written in **Go**, the language already used in `brama.cmoka`, so
+no new language is added. Reasons: the standard library supplies the
+cryptography and TLS, so few outside libraries need review; and `go-tpm` is a
+maintained pure-Go TPM library. Builds without PKCS#11 are static single
+binaries for `amd64` and `arm64`. The PKCS#11 provider uses cgo and loads the
+vendor module at run time, so that build is dynamically linked and is
+reproduced per architecture.
+
+Selected building blocks:
+
+- **Go toolchain:** current supported release, pinned in `go.mod`.
+- **Cryptography and TLS:** Go standard library only (`crypto/...`,
+  `crypto/tls`). AES-256-GCM for payloads; TLS 1.3 with `X25519MLKEM768`.
+- **TPM 2.0:** `github.com/google/go-tpm`.
+- **PKCS#11:** `github.com/miekg/pkcs11`, or `crypto11` on top of it.
+- **SQLite:** a pure-Go driver, so non-PKCS#11 builds stay static.
+- **Parsing:** a strict decoder that rejects duplicate and unknown fields
+  and oversized input. The plain `encoding/json` decoder does not reject
+  duplicate fields, so the selected decoder is covered by tests.
+
+Go memory rules, because stack growth, `append` reallocation, `string`
+conversion, and encoder or TLS buffers can leave copies of plaintext:
+
+- plaintext lives in `[]byte`, never `string`, and is cleared with `clear()`
+  as soon as it is used;
+- locked memory (`mlock`) is used where platform limits allow;
+- adapter operations that touch plaintext run in short-lived worker
+  processes (see **Protocol Adapters**), which limits how long plaintext
+  lives.
+
+Dependency review rules:
+
+- outside modules are kept minimal and each has a written justification;
+- module sources are committed with `go mod vendor`, so every update shows
+  up as a reviewable diff;
+- CI fails if `go.mod` contains a module that is not on the reviewed list;
+- CI runs `govulncheck` and Capslock, and a module gaining network, file, or
+  process capabilities needs fresh review.
+
+Test toolchain: `go test` with `-race`, built-in fuzzing for every parser,
+property tests for policy and rotation, `go vet`, `staticcheck`, `gosec`,
+`gitleaks`, and CodeQL. Feature tests run the real `zamokd` against `swtpm`
+and SoftHSM2 with `testscript`, including the fail-closed scenarios in
+**Phased Prototype**. Software stand-ins never count as hardware evidence.
 
 ## Implementation Layout
 
@@ -957,18 +1173,27 @@ Proposed repository layout:
 
 ```text
 zamok.cmoka/
-  src/                 broker, policy, store, provider API
-  adapters/            bounded protocol operations
-  providers/           software-test, TPM2, PKCS11
+  cmd/
+    zamokd/            broker daemon
+    zamokctl/          owner tooling
+  internal/
+    broker/            socket, framing, dispatch
+    policy/            grants and limits
+    store/             encrypted records
+    audit/
+    provider/          softtest, tpm2, pkcs11
+    adapters/          bounded protocol operations
   schemas/             request, response, policy, store metadata
+  clients/python/      stdlib-only release client
   packaging/           system service and hardening
   config/
     policy.example.toml  public IDs and permissions only
     endpoints.example.toml
+  testdata/            synthetic fixtures only
   tests/
-    unit/
     integration/
     recovery/
+  vendor/
   docs/
     architecture.md
 ```
@@ -1026,6 +1251,10 @@ SMART acceptance:
   contains a synthetic plaintext secret;
 - 1,000 mixed authorized/denied requests complete with no secret mix-up and
   bounded memory growth;
+- `secret.release` returns a value only for a granted, releasable secret on
+  the caller's own release socket; ungranted, non-releasable, wrong-UID,
+  wrong-socket, UID 0, and rate-exceeded requests are `DENIED` and audited; a
+  failed intent write blocks release; no audit record contains a value;
 - service restarts 20 consecutive times, leaves optional records `UNCHECKED`,
   proves required records `AVAILABLE`, and reaches `READY` within 30 seconds.
 
@@ -1039,6 +1268,11 @@ SMART acceptance:
 - distinct wrapping, audit-signing, and backup-signing keys are generated in the
   TPM and documented as non-exportable and non-interchangeable;
 - approved host completes 20 cold boots without manual unlock;
+- power-cut drill: with mains removed, NUT shuts the host down cleanly before
+  the UPS battery is exhausted; on mains restore the host powers on and
+  reaches `READY` with no person present, and the store passes its integrity
+  check; a second run restores mains during the shutdown, before the battery
+  is exhausted, and the host still returns to `READY` unattended;
 - copied disk image on another machine fails every unwrap and stays `LOCKED`;
 - one approved OS update and one rollback preserve or deliberately recover
   access according to the documented PCR policy;
@@ -1080,6 +1314,11 @@ SMART acceptance:
   replay of non-idempotent replacement is impossible;
 - `REFRESH_FAMILY` tests cover old-family revocation and the maximum lifetime of
   already issued access tokens;
+- rotating a released secret stops or re-fetches every bound release caller
+  within its declared outage; during an `IN_PLACE` rotation `secret.release`
+  returns retryable `DENIED` until the proved new version is active; a
+  release-only secret is not activated without its declared proof; policy
+  load rejects `releasable=true` on a `REFRESH_FAMILY` record;
 - restored ciphertext on a clean staging host passes integrity but remains
   `LOCKED`, and old-provider records remain `UNAVAILABLE`;
 - a concurrent-write backup stress test proves that database, policy, endpoints,
@@ -1119,8 +1358,8 @@ SMART acceptance for every adapter:
 - allow/deny tests for every operation and parameter bound;
 - vendor outage, timeout, malformed response, and rate-limit tests;
 - rotation, revocation, reboot, and recovery evidence;
-- explicit confirmation that no raw secret API or generic network proxy was
-  introduced.
+- explicit confirmation that no generic network proxy and no raw-secret path
+  other than granted local `secret.release` was introduced.
 
 ## Production Readiness Gate
 
@@ -1137,8 +1376,15 @@ Zamok may store a real runtime credential only when all are true:
 - [ ] provider-loss recovery uses upstream credential reissue and its signer,
   HSS trust, and replay-namespace transitions are timed and witnessed;
 - [ ] broker and first adapter pass deny/redaction/fault tests;
+- [ ] every releasable secret and release binding is listed and
+  owner-approved, each binding is in the rotation plan of its secrets, and
+  release deny tests pass;
+- [ ] the power-cut drill passes on the real host, and the NUT link and any
+  credential exception it needs are owner-accepted;
 - [ ] HSS gateway, when enabled, passes signed-envelope, durable replay,
   idempotency, 1970-clock, current/next rotation, and revocation tests;
+- [ ] HSS gateway negotiates `X25519MLKEM768`, or the owner explicitly accepts
+  a classical X25519 fallback and that acceptance is recorded;
 - [ ] independent audit sink pins the signer, rejects gaps/forks/rollback, and
   the owner accepts that hostile root can forge or suppress future evidence;
 - [ ] the coordinated backup barrier, distinct manifest signature, anti-fork
@@ -1156,11 +1402,12 @@ Zamok may store a real runtime credential only when all are true:
 
 ## Required Architecture Decisions Before Coding
 
-1. Confirm whether the final OnLogic hardware exposes and enables TPM 2.0.
-2. Select the broker implementation language based on memory handling,
-   maintained TPM/PKCS#11 libraries, packaging, and cross-architecture support.
-3. Select maintained authenticated-encryption, signature, canonical-encoding,
-   and threshold-secret libraries and the supported algorithms.
+1. Confirm on the actual OnLogic unit that the vendor-listed Intel PTT
+   firmware TPM 2.0 is present, enabled, and on current firmware.
+2. Decided: Go (see **Implementation Stack**).
+3. Select the strict canonical-encoding decoder, signature algorithms,
+   threshold-secret library, and pure-Go SQLite driver; cryptography otherwise
+   comes from the Go standard library.
 4. Select the exact TPM PCR and NV policy, owner release-key storage, and either
    `TPM_NV_ENFORCED` or `CHECKPOINT_DETECT_ONLY` rollback mode. V1's no-portable-
    DEK and manual-only PKCS#11 decisions are already final.
