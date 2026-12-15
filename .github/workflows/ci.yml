@@ -1,0 +1,181 @@
+# PR checks: code analyse, compile, test, lint,
+# secret scan, dep vuln check, fmt enforce.
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["main"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: "1.23"
+
+jobs:
+
+  analyse:
+    name: Analyse
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: go mod tidy check
+        run: |
+          cp go.mod go.mod.orig && go mod tidy
+          diff -q go.mod go.mod.orig || {
+            echo ::error file=go.mod::go.mod changed after tidy
+            diff go.mod go.mod.orig
+            exit 1
+          }
+
+      - name: go mod verify
+        run: go mod verify
+
+      - name: gofmt check
+        run: |
+          out=$(gofmt -l .)
+          if test -n "$out"; then
+            echo ::error title=gofmt::files not formatted
+            echo "$out"
+            exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: Compile
+        run: go build ./...
+
+      - name: Test
+        run: go test -count=1 -race -shuffle=on ./...
+
+      - name: Check t.Skip
+        run: |
+          skipped=$(grep -rn 't\.Skip' tests/ | grep -v '_test\.go' || true)
+          if test -n "$skipped"; then
+            echo ::warning title=skipped-tests::skipped tests found
+            echo "$skipped"
+          fi
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v6
+        with:
+          version: latest
+          args: --timeout=3m --issues-exit-code=1
+          only-new-issues: false
+
+      - name: gosec
+        uses: securego/gosec@master
+        with:
+          args: -no-fail ./...
+
+  secrets:
+    name: Secret Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install & run Gitleaks
+        continue-on-error: true
+        run: |
+          curl -sL "https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_amd64.tar.gz" -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp && chmod +x /tmp/gitleaks
+          /tmp/gitleaks detect --no-color --no-git -v -c .gitleaks.toml . 2>&1 || echo "gitleaks: issues found (non-blocking)"
+
+  dependencies:
+    name: Dep Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@latest
+
+      - name: Run govulncheck
+        continue-on-error: true
+        run: govulncheck ./...
+
+  enforce:
+    name: Enforce
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check commit sign
+        run: |
+          if test "${{ github.event_name }}" = "pull_request"; then
+            base=${{ github.event.pull_request.base.sha }}
+            head=${{ github.event.pull_request.head.sha }}
+            git log --format='%H %G?' "$base..$head" > /tmp/commits.txt
+          else
+            git log --format='%H %G?' -10 > /tmp/commits.txt
+          fi
+          grep -v ' G$' /tmp/commits.txt | grep . && echo "::warning title=unsigned::unsigned commits found" || echo "all signed"
+
+      - name: Check branch name
+        run: |
+          branch=$(git rev-parse --abbrev-ref HEAD)
+          echo branch=$branch
+          if test "$branch" != "HEAD"; then
+            bad=true
+            for pfx in phase fix docs refactor test chore feat security; do
+              prefix="${pfx}/"
+              rest="${branch#$prefix}"
+              if test "$branch" != "$rest"; then bad=false; break; fi
+            done
+            if test "$bad" = true && test "$branch" != "main"; then
+              echo "::warning title=branch::branch not <type>/<desc>"
+            fi
+          fi
+
+  toml-check:
+    name: TOML Validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run TOML validator
+        run: python3 .github/scripts/validate_toml.py
+
+  pr-gate:
+    name: PR Gate
+    needs:
+      - analyse
+      - secrets
+      - dependencies
+      - enforce
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check analyse
+        if: needs.analyse.result != 'success'
+        run: exit 1
+      - name: Check secrets
+        if: needs.secrets.result != 'success'
+        run: exit 1
+      - name: Check dependencies
+        if: needs.dependencies.result != 'success'
+        run: exit 1
+      - name: Check enforce
+        if: needs.enforce.result != 'success'
+        run: exit 1
+      - name: Gate passed
+        run: echo "PR gate PASSED"

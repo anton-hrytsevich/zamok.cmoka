@@ -14,3 +14,16 @@ tmp/
 *.pkl
 /secrets/
 /state/
+*.exe
+*.dll
+*.so
+*.test
+*.out
+__debug_bin
+/vendor/
+.idea/
+.vs/
+.vscode/
+*.swp
+*.swo
+*~

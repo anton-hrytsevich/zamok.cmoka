@@ -1,0 +1,32 @@
+# policy.example.toml — public IDs and permissions only.
+# Never place real UIDs, secrets, or credentials here.
+
+release_epoch = 1
+
+[[binding]]
+uid = 1001
+service = "palac-telegram"
+allow = [
+  { operation = "telegram.send-status", secret_id = "telegram.bot.runtime" },
+]
+# Note: deny glob matching not implemented in Phase 0;
+# exact string match only until Phase 1.
+deny = ["metadata.read"]
+
+[[binding]]
+uid = 1002
+service = "palac-ups"
+allow = [
+  { operation = "ups.poll-readonly", secret_id = "ups.snmp.readonly" },
+]
+# Note: deny glob matching not implemented in Phase 0.
+deny = ["*write*", "*control*"]
+
+[[binding]]
+uid = 1003
+service = "hss-gateway"
+allow = [
+  { operation = "health.read" },
+]
+# Note: deny glob matching not implemented in Phase 0.
+deny = ["*secret*", "secret.release"]

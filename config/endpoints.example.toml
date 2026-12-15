@@ -1,0 +1,15 @@
+# endpoints.example.toml — public endpoint configurations.
+# Never place real credentials, tokens, or communities here.
+
+[[endpoint]]
+id = "telegram-api"
+address = "api.telegram.org"
+port = 443
+tls = true
+expected_fingerprint = ""
+
+[[endpoint]]
+id = "ups-local"
+address = "127.0.0.1"
+port = 3493
+tls = false
