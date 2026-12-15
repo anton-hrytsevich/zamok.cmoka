@@ -132,8 +132,8 @@ func TestBroker_TelegramSendStatusAllowed(t *testing.T) {
 		RequestID: "r3",
 		Operation: OpOperationExec,
 		Parameters: map[string]any{
-			"operation": "telegram.send-status",
-			"secret_id": "telegram.bot.runtime",
+			"operation":     "telegram.send-status",
+			"secret_id":     "telegram.bot.runtime",
 			"message_class": "ups.on_battery",
 		},
 	})
@@ -153,8 +153,8 @@ func TestBroker_TelegramSendStatusDeniedWrongUID(t *testing.T) {
 		RequestID: "r4",
 		Operation: OpOperationExec,
 		Parameters: map[string]any{
-			"operation":  "telegram.send-status",
-			"secret_id":  "telegram.bot.runtime",
+			"operation": "telegram.send-status",
+			"secret_id": "telegram.bot.runtime",
 		},
 	})
 	if resp.Result != ResultDenied && resp.Result != ResultError {
@@ -316,8 +316,8 @@ func TestBroker_ResponseNoRawSecret(t *testing.T) {
 		RequestID: "r14",
 		Operation: OpOperationExec,
 		Parameters: map[string]any{
-			"operation":    "telegram.send-status",
-			"secret_id":    "telegram.bot.runtime",
+			"operation":     "telegram.send-status",
+			"secret_id":     "telegram.bot.runtime",
 			"message_class": "test",
 		},
 	})

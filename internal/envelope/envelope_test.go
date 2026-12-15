@@ -11,18 +11,18 @@ func TestSignedEnvelope_RequiredFields(t *testing.T) {
 	// All required fields must be present. If a field is added,
 	// the minimal struct must still serialize.
 	e := SignedEnvelope{
-		Version:   1,
+		Version:     1,
 		ClientKeyID: "key-1",
-		Audience:  "zamok",
-		Method:    "POST",
-		Path:      "/v1/test",
-		RequestID: "r1",
-		BodyHash:  "abc",
-		Nonce:     "00ff",
-		Sequence:  "1",
-		IssuedAt:  "2026-01-01T00:00:00Z",
-		ExpiresAt: "2026-01-01T01:00:00Z",
-		Signature: "sig",
+		Audience:    "zamok",
+		Method:      "POST",
+		Path:        "/v1/test",
+		RequestID:   "r1",
+		BodyHash:    "abc",
+		Nonce:       "00ff",
+		Sequence:    "1",
+		IssuedAt:    "2026-01-01T00:00:00Z",
+		ExpiresAt:   "2026-01-01T01:00:00Z",
+		Signature:   "sig",
 	}
 	data, err := json.Marshal(e)
 	if err != nil {
@@ -95,10 +95,10 @@ func TestAuditCheckpoint_RequiredFields(t *testing.T) {
 
 func TestKeyTransition_RequiredFields(t *testing.T) {
 	tm := KeyTransition{
-		ReleaseEpoch:  1,
+		ReleaseEpoch:     1,
 		OldProviderKeyID: "old-key",
 		NewProviderKeyID: "new-key",
-		Signature:     "sig",
+		Signature:        "sig",
 	}
 	data, _ := json.Marshal(tm)
 	var got KeyTransition
@@ -114,11 +114,11 @@ func TestKeyTransition_RequiredFields(t *testing.T) {
 
 func TestDomainTagNoCollisions(t *testing.T) {
 	tags := map[string]bool{
-		DomainTagEnvelope:       false,
-		DomainTagEpochTuple:     false,
-		DomainTagBackupManifest: false,
+		DomainTagEnvelope:        false,
+		DomainTagEpochTuple:      false,
+		DomainTagBackupManifest:  false,
 		DomainTagAuditCheckpoint: false,
-		DomainTagKeyTransition:  false,
+		DomainTagKeyTransition:   false,
 	}
 	for _, seen := range tags {
 		if seen {
@@ -191,8 +191,8 @@ func TestAuditCheckpointSequenceZero(t *testing.T) {
 
 func TestBackupManifestNilArtifactHashes(t *testing.T) {
 	m := BackupManifest{
-		Generation:  1,
-		Signature:   "sig",
+		Generation: 1,
+		Signature:  "sig",
 	}
 	data, _ := json.Marshal(m)
 	var got BackupManifest
