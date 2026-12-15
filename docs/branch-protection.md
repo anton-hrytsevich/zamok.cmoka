@@ -17,7 +17,7 @@ Free features active.
 | Dismiss stale reviews | ✅ | ✅ |
 | Require review from Code Owners | ✅ | ✅ |
 | Require status checks to pass | ✅ | ✅ |
-| Status checks | `ci / Analyse`, `ci / Secret Scan`, `ci / Dep Check`, `ci / Enforce`, `ci / PR Gate` | ✅ |
+| Status checks | `Analyse`, `Secret Scan`, `Dep Check`, `Enforce` | ✅ |
 | Require branches up to date | ✅ | ✅ |
 | Require signed commits | ✅ | ✅ |
 | Include administrators | ✅ | ✅ (no bypass) |
