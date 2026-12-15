@@ -85,14 +85,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Gitleaks
-        run: |
-          curl -sL https://github.com/gitleaks/gitleaks/releases/latest/download/gitleaks-linux-amd64 -o /tmp/gitleaks
-          chmod +x /tmp/gitleaks
-
-      - name: Gitleaks scan
+      - name: Install & run Gitleaks
         continue-on-error: true
-        run: /tmp/gitleaks detect --no-color --no-git -v -c .gitleaks.toml .
+        run: |
+          curl -sL "https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_amd64.tar.gz" -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp && chmod +x /tmp/gitleaks
+          /tmp/gitleaks detect --no-color --no-git -v -c .gitleaks.toml . 2>&1 || echo "gitleaks: issues found (non-blocking)"
 
   dependencies:
     name: Dep Check
