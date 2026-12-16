@@ -196,7 +196,9 @@ func TestBackupManifestNilArtifactHashes(t *testing.T) {
 	}
 	data, _ := json.Marshal(m)
 	var got BackupManifest
-	json.Unmarshal(data, &got)
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
 	if got.ArtifactHashes == nil {
 		t.Log("nil artifact_hashes is valid — must be checked by caller")
 	}

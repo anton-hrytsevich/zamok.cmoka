@@ -122,7 +122,9 @@ func TestEvent_ZeroDuration(t *testing.T) {
 	}
 	data, _ := json.Marshal(e)
 	var got Event
-	json.Unmarshal(data, &got)
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
 	if got.Duration != 0 {
 		t.Fatalf("expected 0, got %v", got.Duration)
 	}

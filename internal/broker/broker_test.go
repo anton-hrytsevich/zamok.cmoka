@@ -65,7 +65,7 @@ func testBroker(t *testing.T) *Broker {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st.Put(store.SecretRecord{
+	if err := st.Put(store.SecretRecord{
 		ID:         "telegram.bot.runtime",
 		Class:      store.SecretRuntime,
 		State:      store.StateActive,
@@ -74,21 +74,23 @@ func testBroker(t *testing.T) *Broker {
 		WrappedDEK: wrapped,
 		Ciphertext: secret,
 		AEADAlgo:   "AES-256-GCM",
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	upsSecret := []byte("ups-snmp-readonly-community")
 	upsWrapped, err := prov.Wrap(upsSecret, []byte("ups.snmp.readonly"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	st.Put(store.SecretRecord{
+	if err := st.Put(store.SecretRecord{
 		ID:         "ups.snmp.readonly",
 		Class:      store.SecretRuntime,
 		State:      store.StateActive,
 		Version:    1,
 		WrappedDEK: upsWrapped,
-		Ciphertext: upsSecret,
-		AEADAlgo:   "AES-256-GCM",
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	return New(st, pol, prov, adpts, log.New(os.Stderr, "", 0))
 }

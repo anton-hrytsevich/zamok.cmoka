@@ -245,7 +245,9 @@ func (b *Broker) audit(peer PeerIdentity, req Request, aid string, result audit.
 
 func newAuditID() string {
 	b := make([]byte, 8)
-	rand.Read(b)
+	if _, err := rand.Read(b); err != nil {
+		panic("rand.Read: " + err.Error())
+	}
 	return "aud-" + hex.EncodeToString(b)
 }
 
