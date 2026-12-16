@@ -65,7 +65,7 @@ func testBroker(t *testing.T) *Broker {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.Put(store.SecretRecord{
+	if err = st.Put(store.SecretRecord{
 		ID:         "telegram.bot.runtime",
 		Class:      store.SecretRuntime,
 		State:      store.StateActive,
@@ -82,7 +82,7 @@ func testBroker(t *testing.T) *Broker {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.Put(store.SecretRecord{
+	if err = st.Put(store.SecretRecord{
 		ID:         "ups.snmp.readonly",
 		Class:      store.SecretRuntime,
 		State:      store.StateActive,
