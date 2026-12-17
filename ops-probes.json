@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 2,
+  "repo": "repo-a",
+  "probes": [
+    {
+      "id": "probe-a",
+      "title": "Abstract synthetic check",
+      "order": 1,
+      "blockedBy": [],
+      "command": "powershell -ExecutionPolicy Bypass -File tools\\ops\\probe-a.ps1",
+      "host": "dev-pc",
+      "needs": [],
+      "timeout": 60,
+      "artifacts": ["tmp\\ops\\repo-a\\probe-a\\result.json"]
+    }
+  ]
+}

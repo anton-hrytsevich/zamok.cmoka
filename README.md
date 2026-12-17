@@ -21,6 +21,8 @@ Design only. No code, no real secrets.
 - `docs/git-workflow.md` - branch, identity, push.
 - `SECURITY.md` - secret handling rules.
 - `AGENTS.md` - agent contract.
+- `ops-probes.json`, `schema/ops-probes.schema.json` - shared test-data format
+  from runbook.cmoka#18; synthetic, abstract data only.
 
 ## Related
 
