@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "runbook.cmoka/ops-probes.schema.json",
+  "title": "ops-probes.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "repo", "probes"],
+  "properties": {
+    "schemaVersion": { "enum": [2, 3] },
+    "repo": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9.-]{0,39}$"
+    },
+    "probes": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/probe" }
+    },
+    "instructions": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/instruction" }
+    }
+  },
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": { "schemaVersion": { "const": 2 } },
+      "not": { "required": ["instructions"] }
+    },
+    {
+      "type": "object",
+      "properties": { "schemaVersion": { "const": 3 } },
+      "required": ["instructions"]
+    }
+  ],
+  "$defs": {
+    "probeId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+    },
+    "probe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id", "title", "order", "command", "host",
+        "needs", "timeout", "artifacts"
+      ],
+      "properties": {
+        "id": { "$ref": "#/$defs/probeId" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "order": { "type": "integer", "minimum": 1 },
+        "group": { "type": "string", "maxLength": 40 },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400,
+          "pattern": "^powershell -ExecutionPolicy Bypass -File tools\\\\ops\\\\[a-z0-9-]+\\.ps1$"
+        },
+        "host": { "enum": ["dev-pc", "target-pc", "serca"] },
+        "needs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["root-password", "ets", "network"] }
+        },
+        "blockedBy": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/probeId" }
+        },
+        "confirm": { "type": "string", "pattern": "^[A-Z]{1,8}$" },
+        "timeout": { "type": "integer", "minimum": 1, "maximum": 7200 },
+        "artifacts": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^tmp\\\\ops\\\\[a-z0-9.-]+\\\\[a-z0-9-]+\\\\[^:*?\"<>|]+$",
+            "not": { "pattern": "\\.\\." }
+          }
+        }
+      }
+    },
+    "instruction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "order", "steps"],
+      "properties": {
+        "id": { "$ref": "#/$defs/probeId" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "order": { "type": "integer", "minimum": 1 },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/instructionStep" }
+        }
+      }
+    },
+    "instructionStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["order", "type", "content"],
+      "properties": {
+        "order": { "type": "integer", "minimum": 1 },
+        "type": { "enum": ["text", "command"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 12000 },
+        "language": { "type": "string", "maxLength": 16 }
+      }
+    }
+  }
+}
