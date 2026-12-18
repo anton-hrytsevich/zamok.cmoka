@@ -6,6 +6,10 @@ package integration
 
 import (
 	"encoding/json"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +18,7 @@ import (
 	"github.com/palac8cmoka/zamok/internal/audit"
 	"github.com/palac8cmoka/zamok/internal/broker"
 	"github.com/palac8cmoka/zamok/internal/envelope"
+	"github.com/palac8cmoka/zamok/internal/policy"
 	"github.com/palac8cmoka/zamok/internal/provider"
 	"github.com/palac8cmoka/zamok/internal/store"
 	"github.com/palac8cmoka/zamok/testdata"
@@ -25,7 +30,7 @@ var _ broker.Response
 // ---------- schema validation tests ----------
 
 func TestRequest_RejectsUnknownFields(t *testing.T) {
-	t.Skip("strict decoder not implemented in Phase 0")
+	t.Skip("blocked: broker has no strict JSON decoder (TODO phase1)")
 }
 
 func TestResponse_AllFieldsRoundTrip(t *testing.T) {
@@ -207,13 +212,74 @@ func TestProvider_StatusReturnsHealthy(t *testing.T) {
 // ---------- policy validation ----------
 
 func TestPolicy_TomlRejectsZeroUID(t *testing.T) {
-	t.Skip("UID=0 validation not implemented in Phase 0")
+	t.Parallel()
+
+	p := &policy.Policy{
+		ReleaseEpoch: 1,
+		Bindings: []policy.Binding{
+			{
+				UID:     0,
+				Service: "root",
+				Allow:   []policy.Allow{{Operation: "health.read"}},
+			},
+		},
+	}
+	if _, err := policy.NewEnforcer(p); err == nil {
+		t.Fatal("UID 0 binding must be rejected")
+	}
+
+	valid := &policy.Policy{
+		ReleaseEpoch: 1,
+		Bindings: []policy.Binding{
+			{
+				UID:     1001,
+				Service: "palac-telegram",
+				Allow:   []policy.Allow{{Operation: "health.read"}},
+			},
+		},
+	}
+	if _, err := policy.NewEnforcer(valid); err != nil {
+		t.Fatalf("non-zero UID rejected: %v", err)
+	}
 }
 
 // ---------- fixture integrity ----------
 
 func TestFixture_NoSecretsInTestdata(t *testing.T) {
-	t.Skip("fixture integrity scan not implemented in Phase 0")
+	t.Parallel()
+
+	patterns := []*regexp.Regexp{
+		regexp.MustCompile(`AKIA[0-9A-Z]{16}`),
+		regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{20,}`),
+		regexp.MustCompile(`xox[baprs]-[A-Za-z0-9-]{10,}`),
+		regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----`),
+	}
+	root := filepath.Join("..", "..", "testdata")
+	var hits []string
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		for _, pattern := range patterns {
+			if pattern.Match(data) {
+				hits = append(hits, path)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 0 {
+		t.Fatalf("credential-shaped value in synthetic fixtures: %v", hits)
+	}
 }
 
 func TestFixture_MaxFrameSizeNotExceeded(t *testing.T) {
@@ -316,12 +382,12 @@ func TestSignedEnvelope_RoundTripAllFields(t *testing.T) {
 func TestConstraint_ReleasableBlockedOnRefreshFamily(t *testing.T) {
 	// Architecture: policy load rejects releasable=true on REFRESH_FAMILY
 	// Phase 0: document the constraint, no enforcement yet
-	t.Skip("constraint enforcement not implemented in Phase 0")
+	t.Skip("blocked: store has no releasable/rotation-class validator")
 }
 
 func TestConstraint_ReleaseOnlyOnReleaseSocket(t *testing.T) {
 	// Architecture: secret.release served only on release sockets
-	t.Skip("socket routing not implemented in Phase 0")
+	t.Skip("blocked: broker socket routing layer does not exist yet")
 }
 
 // ---------- provider wrap/unwrap ----------
