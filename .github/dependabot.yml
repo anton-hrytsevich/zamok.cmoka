@@ -1,5 +1,10 @@
 # Dependabot — automated dependency updates.
 # Runs weekly for Go modules and GitHub Actions.
+#
+# Bot commits are signed by GitHub's key and meet the signed-commit
+# rule. The ci / Enforce warning comes from the missing verifier key
+# on the runner, not from an unsigned commit. Never weaken the check
+# to land a bot PR; see docs/git-workflow.md for the manual path.
 
 version: 2
 updates:

@@ -39,6 +39,19 @@ git -c credential.helper= `
 
 Never print the token or write it to a file.
 
+## Dependency Updates
+
+Dependabot opens weekly PRs for Go modules and Actions. Its commits
+are signed by GitHub's key and satisfy the signed-commit rule. Do
+not disable that rule or relax CI to land a bot PR.
+
+If a bot PR cannot be merged, use the manual path:
+
+1. Review the bot diff and the version bump.
+2. Apply the same update locally on a topic branch.
+3. Commit signed as `palac8cmoka` and open a PR.
+4. Close the bot PR only after the signed PR is open.
+
 ## Flow
 
 1. Start from current `main`.
