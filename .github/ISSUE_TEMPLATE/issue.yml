@@ -1,0 +1,85 @@
+name: Orchestrated Issue
+description: Abstract, PII-safe issue for the owner-to-agent chain
+title: "[type] abstract summary"
+labels:
+  - type
+  - status
+  - repo
+  - public-safe
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This repo is public. Use abstract IDs only.
+        Never include owner names, user names, emails,
+        handles, IPs, hostnames, device serials, key
+        paths, token values, or any secret value.
+        Secret IDs are allowed; secret values are not.
+  - type: input
+    id: abstract-id
+    attributes:
+      label: Abstract ID
+      description: Abstract identifier only (e.g. ISS-042).
+      placeholder: ISS-042
+    validations:
+      required: true
+  - type: dropdown
+    id: type
+    attributes:
+      label: Type
+      description: Sets the "type" label.
+      options:
+        - feature
+        - bug
+        - security
+        - docs
+        - chore
+    validations:
+      required: true
+  - type: dropdown
+    id: status
+    attributes:
+      label: Status
+      description: Sets the "status" label.
+      options:
+        - proposed
+        - triaged
+        - in-progress
+        - blocked
+    validations:
+      required: true
+  - type: dropdown
+    id: repo
+    attributes:
+      label: Repo
+      description: Target repo. Abstract name only.
+      options:
+        - zamok.cmoka
+        - palac.cmoka
+        - varta.cmoka
+    validations:
+      required: true
+  - type: dropdown
+    id: public-safe
+    attributes:
+      label: Public safe
+      description: Confirm no PII or secret values are present.
+      options:
+        - "yes - abstract only"
+        - "no - needs owner review"
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Abstract summary
+      description: Describe the change using abstract component IDs.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: SMART criteria. Abstract IDs only, no real data.
+    validations:
+      required: true
