@@ -38,3 +38,26 @@ and `varta.cmoka` are read-only references.
   letters or less (YES, ROOT, CLEAN).
 - The prompt names what happens and what is
   lost, then asks for the word.
+
+## Issue Orchestration (pilot)
+
+- `zamok.cmoka` is public: issues, commits, and
+  PRs use abstract IDs only, never PII or secret
+  values (see `SECURITY.md`).
+- Required issue labels: `type`, `status`, `repo`,
+  `public-safe` (`.github/ISSUE_TEMPLATE/issue.yml`).
+- The `issue-agent` role turns an abstract issue
+  into an owner-approved contract. It follows
+  `orchestrator-guard`, adds no shell, network, or
+  credential power, and cannot self-approve.
+- Chain: Antoś -> Lead -> gate -> controller ->
+  issue agent -> implementation agent -> checks ->
+  proof -> owner word -> issue close. See
+  `docs/issue-workflow.md`.
+- The pre-commit hook (`.githooks/pre-commit`)
+  blocks secret-like strings, over-long or
+  multi-line commit messages, and agent
+  attribution trailers. Never bypass it.
+- Auth, root, hardware, and remote actions need
+  an explicit owner word. Fail closed, report the
+  exact blocker, and wait for Antoś.
