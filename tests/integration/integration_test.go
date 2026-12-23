@@ -30,6 +30,8 @@ var _ broker.Response
 // ---------- schema validation tests ----------
 
 func TestRequest_RejectsUnknownFields(t *testing.T) {
+	// Blocked: no strict decoder yet.
+	// Follow-up: #30 (strict decoder).
 	t.Skip("blocked: broker has no strict JSON decoder (TODO phase1)")
 }
 
@@ -382,11 +384,15 @@ func TestSignedEnvelope_RoundTripAllFields(t *testing.T) {
 func TestConstraint_ReleasableBlockedOnRefreshFamily(t *testing.T) {
 	// Architecture: policy load rejects releasable=true on REFRESH_FAMILY
 	// Phase 0: document the constraint, no enforcement yet
+	// Blocked: store lacks class validator.
+	// Follow-up: #31 (class validator).
 	t.Skip("blocked: store has no releasable/rotation-class validator")
 }
 
 func TestConstraint_ReleaseOnlyOnReleaseSocket(t *testing.T) {
 	// Architecture: secret.release served only on release sockets
+	// Blocked: no socket routing layer.
+	// Follow-up: #32 (socket routing).
 	t.Skip("blocked: broker socket routing layer does not exist yet")
 }
 
