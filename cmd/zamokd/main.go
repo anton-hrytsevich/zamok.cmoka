@@ -14,8 +14,8 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"math"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/palac8cmoka/zamok/internal/adapters"
@@ -71,6 +71,21 @@ func safeValue(s string) bool {
 	return true
 }
 
+type uint32Flag uint32
+
+func (v *uint32Flag) String() string {
+	return strconv.FormatUint(uint64(*v), 10)
+}
+
+func (v *uint32Flag) Set(s string) error {
+	n, err := strconv.ParseUint(s, 10, 32)
+	if err != nil {
+		return err
+	}
+	*v = uint32Flag(n)
+	return nil
+}
+
 type options struct {
 	operation string
 	requestID string
@@ -116,10 +131,10 @@ func parseArgs(args []string) (options, error) {
 
 	fs := flag.NewFlagSet("zamokd", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	var uid, gid, pid uint64
-	fs.Uint64Var(&uid, "uid", 0, "caller UID")
-	fs.Uint64Var(&gid, "gid", 0, "caller GID")
-	fs.Uint64Var(&pid, "pid", 0, "caller PID")
+	var uid, gid, pid uint32Flag
+	fs.Var(&uid, "uid", "caller UID")
+	fs.Var(&gid, "gid", "caller GID")
+	fs.Var(&pid, "pid", "caller PID")
 	fs.StringVar(&opts.requestID, "request-id", "", "request ID")
 	params := paramFlags{}
 	fs.Var(params, "param", "key=value parameter")
@@ -130,11 +145,8 @@ func parseArgs(args []string) (options, error) {
 	if fs.NArg() != 0 {
 		return opts, fmt.Errorf("unexpected arguments: %v", fs.Args())
 	}
-	if uid == 0 || uid > math.MaxUint32 {
+	if uid == 0 {
 		return opts, errors.New("uid must be in 1..4294967295")
-	}
-	if gid > math.MaxUint32 || pid > math.MaxUint32 {
-		return opts, errors.New("gid/pid out of range")
 	}
 	if gid == 0 {
 		gid = uid
