@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "repo": "repo-a",
+  "repo": "zamok.cmoka",
   "probes": [
     {
       "id": "probe-a",
@@ -11,7 +11,7 @@
       "host": "dev-pc",
       "needs": [],
       "timeout": 60,
-      "artifacts": ["tmp\\ops\\repo-a\\probe-a\\result.json"]
+      "artifacts": ["tmp\\ops\\zamok.cmoka\\probe-a\\result.json"]
     }
   ]
 }
