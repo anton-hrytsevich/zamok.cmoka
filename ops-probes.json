@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "repo": "repo-a",
+  "repo": "zamok.cmoka",
   "probes": [
     {
       "id": "probe-a",
@@ -12,6 +12,17 @@
       "needs": [],
       "timeout": 60,
       "artifacts": ["tmp\\ops\\repo-a\\probe-a\\result.json"]
+    },
+    {
+      "id": "probe-b",
+      "title": "Corrected repo artifact check",
+      "order": 2,
+      "blockedBy": [],
+      "command": "powershell -ExecutionPolicy Bypass -File tools\\ops\\probe-b.ps1",
+      "host": "dev-pc",
+      "needs": [],
+      "timeout": 60,
+      "artifacts": ["tmp\\ops\\zamok.cmoka\\probe-b\\result.json"]
     }
   ]
 }
